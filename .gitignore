@@ -1,0 +1,25 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Local data, logs and test reports
+*.log
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+coverage/
+
+# Developer tools and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
