@@ -18,6 +18,21 @@ The [MQ-2](https://www.winsen-sensor.com/product/mq-2.html) responds to smoke an
 
 The [deployment decision](docs/adr/0001-hybrid-monitoring.md) sets a zero-cost limit on hosting, storage and email. The host computer runs the local dashboard and checks readings for alerts. The online dashboard shows the latest data it has received and when the device recorded it.
 
+```mermaid
+flowchart LR
+    sensor[MQ-2 sensor] --> uno[Arduino Uno R3]
+    subgraph host[Host computer]
+        reader[USB reader] --> local[(Local history)]
+        local --> dash[Local dashboard]
+        local --> rules[Alert checks]
+        rules --> queue[Pending email]
+    end
+    uno -->|USB| reader
+    local -->|When online| team[Private team dashboard]
+    queue -->|When online| inbox[Alert recipient]
+    samples[Simulated readings] --> demo[Public demo]
+```
+
 | Situation | Local dashboard | Online dashboard and email |
 | --- | --- | --- |
 | USB and internet available | Display and record new readings | Sync readings and send alert emails |
