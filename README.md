@@ -6,7 +6,7 @@ Oxylog will show MQ-2 sensor readings on a dashboard and send email when a readi
 
 ## Hardware connection
 
-The MQ-2 sensor connects to an [Arduino Uno R3](https://docs.arduino.cc/hardware/uno-rev3/). The board sends readings over USB to a [host computer](GLOSSARY.md).
+The Arduino sketch will read the MQ-2 analog output on A0 of an [Arduino Uno R3](https://docs.arduino.cc/hardware/uno-rev3/) and send one raw reading per second over USB to the [host computer](GLOSSARY.md).
 
 Live monitoring depends on the host staying awake, connected by USB and running the software that reads the serial port. If the connection stops, Oxylog cannot detect new spikes from this device.
 
@@ -45,7 +45,9 @@ flowchart LR
 
 The private dashboard is for the owner and invited team members. It will show the latest reading, a live chart, USB and sync status, alert history and CSV export. The public demo will use sample data only and cannot send email.
 
-Either a configured upper limit or a sudden jump relative to recent readings can start an [alert incident](GLOSSARY.md). Evaluate both conditions on the host, before any readings are grouped for the cloud.
+Either an upper limit or a sudden jump relative to recent readings can start an [alert incident](GLOSSARY.md). Both trigger values must be set for the device before real alerts are enabled. Evaluate each reading on the host before grouping readings for the cloud.
+
+Send one email per incident to the configured recipient, even when both conditions trigger together or several readings remain elevated. If offline, keep the notification pending. Mark it as delayed when sent and include the original observation time.
 
 ## First milestone
 

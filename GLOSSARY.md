@@ -28,7 +28,11 @@ A sudden rise relative to recent readings. A spike can occur even when the readi
 
 **Alert incident**
 
-An episode that starts when either the limit condition or the spike condition is met. Both conditions may occur in the same incident.
+An episode that starts when either the limit condition or the spike condition is met. Both conditions can belong to one incident, which warrants one email. A gap in readings does not end the incident.
+
+**Delayed email**
+
+An alert email sent after connectivity returns. It identifies the original observation time so the recipient can distinguish a past event from a new one.
 
 **Public demo**
 
