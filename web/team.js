@@ -25,7 +25,7 @@ async function refresh() {
     const data=await response.json();
     login.hidden=true;
     el('panel').hidden=false;
-    const stale=!data.samples.length||now()-data.samples.at(-1).t>35;
+    const stale=isStale(data.samples.at(-1));
     render({...data,usb:stale?'Unknown':'Recent data',sync:stale?'Awaiting upload':'Current',email:'See incidents'});
     notice(stale?'Waiting for a recent upload. Local monitoring may still be running.':'');
   } catch {

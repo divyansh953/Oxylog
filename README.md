@@ -19,7 +19,7 @@ Oxylog records raw MQ-2 readings from one Arduino Uno R3 over USB. The Windows h
 - Once the sensor is warmed up and calibrated for your experiment, enter both thresholds in **Device & alerts**. Each is a whole number from 1 to 1023. Choose **Sensor ready** and save. Reconfirm readiness after restarting the host app or uploading a sketch.
 - The upper limit applies immediately. The spike rule compares the current reading to the median of the previous five consecutive samples. Either condition opens one incident. The reference stays fixed during the incident. Five consecutive readings below both applicable rules resolve it. A USB gap resets the consecutive count and leaves an open incident open.
 - To enable email, enter the Gmail sender, its [app password](https://support.google.com/accounts/answer/185833) and recipient locally. Select **Send pending and new alerts** and save. Windows protects the saved password with DPAPI. A saved setting does not confirm delivery. Enabling mail also processes the existing queue.
-- **Pending** means waiting for delivery. **Accepted** means the SMTP server accepted the message. **Unconfirmed** means delivery may have occurred. Check the inbox before taking action. Ambiguous sends are never automatically repeated. Resolved alerts and alerts sent more than 15 seconds after observation are marked delayed.
+- **Pending** means waiting for delivery. **Accepted** means the SMTP server accepted the message. **Unconfirmed** means delivery may have occurred. Check the inbox before taking action. Ambiguous sends are never automatically repeated. Retries, resolved alerts and alerts prepared more than 15 seconds after observation are marked delayed.
 
 ## Operation and deployment
 

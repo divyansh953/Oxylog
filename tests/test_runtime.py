@@ -5,10 +5,10 @@ from runtime import notify, csv_rows
 
 class OutputTest(unittest.TestCase):
     def test_delayed_mail(self):
-        with patch('runtime.smtplib.SMTP_SSL') as smtp:
+        with patch('delivery.AlertSMTP') as smtp:
             notify(dict(server='example.invalid', user='from@example.invalid',
                         password='example', recipient='to@example.invalid'),
-                   dict(start=1000, end=2000, reason='Limit', peak=566, id=42))
+                   dict(start=1000, end=2000, reason='Limit', peak=566, id=42, delayed=False), lambda: None)
         msg = smtp.return_value.send_message.call_args.args[0]
         self.assertEqual(msg['To'], 'to@example.invalid')
         self.assertIn('Delayed', msg['Subject'])

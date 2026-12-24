@@ -8,6 +8,10 @@ const now = () => Date.now()/1000;
 let model, visible = [], range = 300;
 const team = location.protocol === 'https:' && document.body.dataset.view === 'team';
 
+function isStale(last) {
+  return !last || now()-last.t>(team?35:3);
+}
+
 function notice(message) {
   el('notice').textContent = message;
   el('notice').hidden = !message;
@@ -99,7 +103,7 @@ function paint() {
 
 function render(data) {
   model=data;
-  const last=data.samples.at(-1), stale=!last || now()-last.t>(team?35:3) || data.disconnected;
+  const last=data.samples.at(-1), stale=isStale(last) || data.disconnected;
   const active=data.events.some(e=>e.end==null);
   el('value').textContent=last?.value??'—';
   el('state').textContent=stale ? (last?'Stale':'Waiting') : !data.ready?'Alerts off':active?'Active alert':'Monitoring';

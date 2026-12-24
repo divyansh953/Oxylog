@@ -1,15 +1,12 @@
 """Oxylog USB host. Run with Python 3.11+ on the computer connected to the Uno."""
 import argparse
 import csv
-from datetime import datetime, timezone
-from email.message import EmailMessage
+from delivery import notify, upload, utc
 import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import smtplib
 import sqlite3
-import ssl
 import threading
 import time
 import tomllib
@@ -17,16 +14,12 @@ import os
 import webbrowser
 import subprocess
 from device import Settings, devices, choose
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from oxylog import Monitor, Unconfirmed
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'web'
-
-
-def utc(t):
-    return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec='seconds')
 
 
 def csv_rows(rows):
@@ -35,42 +28,6 @@ def csv_rows(rows):
     writer.writerow(['received_utc', 'raw_adc', 'gap_before'])
     writer.writerows((utc(s['t']), s['value'], s['gap']) for s in rows)
     return out.getvalue()
-
-
-def notify(cfg, event):
-    delayed = time.time() - event['start'] > 15 or event['end'] is not None
-    msg = EmailMessage()
-    msg['From'], msg['To'] = cfg['user'], cfg['recipient']
-    msg['Subject'] = ('Delayed | ' if delayed else '') + f"Oxylog incident #{event['id']}"
-    state = 'Open at last observation' if event['end'] is None else 'Resolved ' + utc(event['end'])
-    msg.set_content(f"""MQ-2 alert on the USB monitor
-First observed {utc(event['start'])}
-Trigger: {event['reason']}
-Recorded peak: {event['peak']} raw ADC counts
-State: {state}
-
-Lab prototype. Use certified alarms for safety.""")
-    smtp = smtplib.SMTP_SSL(cfg['server'], 465, timeout=15, context=ssl.create_default_context())
-    try:
-        smtp.login(cfg['user'], cfg['password'])
-        try:
-            smtp.send_message(msg)
-        except (smtplib.SMTPServerDisconnected, TimeoutError) as exc:
-            raise Unconfirmed() from exc
-    finally:
-        smtp.close()
-
-
-def upload(config, batch):
-    url = config['url']
-    if not url.startswith('https://'):
-        raise ValueError('HTTPS required')
-    request = Request(url + '?action=upload', json.dumps(batch).encode(),
-                      {'Authorization': 'Bearer ' + config['upload'],
-                       'Content-Type': 'application/json'})
-    with urlopen(request, timeout=20) as response:
-        if json.load(response).get('saved') is not True:
-            raise ValueError('Upload not confirmed')
 
 
 def flash(port):
@@ -111,7 +68,14 @@ def listen(app, settings, status, stop, commands):
             with serial.Serial(port, 9600, timeout=2) as stream:
                 status['usb'] = 'Waiting for data'
                 app.disconnect()
+                refresh = time.monotonic() + 3
                 while not stop.is_set() and settings.port == selected and not commands.get("flash"):
+                    if time.monotonic() >= refresh:
+                        ports = devices()
+                        status['ports'] = [p.device for p in ports]
+                        if port not in status['ports']:
+                            break
+                        refresh = time.monotonic() + 3
                     raw = stream.read_until(size=64)
                     if not raw.endswith(b'\n'):
                         status['usb'] = 'No complete reading'
@@ -131,12 +95,12 @@ def mail_loop(app, settings, status, stop):
     backoff = 5
     while not stop.wait(1):
         if not settings.enabled:
-            status['email'] = 'Not configured'
+            status['email'] = settings.mail_error or 'Not configured'
             continue
         if status['email'] == 'Not configured':
             status['email'] = 'Ready'
         try:
-            if app.deliver(lambda event: notify(settings.mail, event)):
+            if app.deliver(lambda event, claim: notify(settings.mail, event, claim)):
                 status['email'] = 'Accepted'
                 backoff = 5
         except Unconfirmed:
@@ -187,13 +151,13 @@ def handler(app, status, settings, commands, db_path):
                 if self.path == '/settings':
                     with app.lock:
                         settings.update(values)
-                        app.configure(settings.limit, settings.jump)
-                        app.ready = settings.ready
+                        app.configure(settings.limit, settings.jump, settings.ready)
                 elif self.path == '/flash':
                     target = status.get('connectedPort')
                     if not target or values.get('confirm') != target or not status['canFlash']:
                         raise ValueError('Connect and select your Uno first.')
-                    settings.ready = app.ready = False
+                    settings.ready = False
+                    app.configure(settings.limit, settings.jump, False)
                     commands['flash'] = target
                 else:
                     return self.send_error(404)
@@ -263,12 +227,23 @@ def main():
     path = ROOT / 'local.toml'
     config = tomllib.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
     secret = ROOT / 'secrets' / 'host.json'
-    cloud = json.loads(secret.read_text(encoding='utf8')) if secret.exists() else None
+    cloud = None
+    sync_state = 'Disabled'
+    if secret.exists():
+        try:
+            cloud = json.loads(secret.read_text(encoding='utf-8-sig'))
+            if not isinstance(cloud, dict) or not all(isinstance(cloud.get(k), str)
+                                                       for k in ('url', 'upload')):
+                raise ValueError()
+            sync_state = 'Waiting'
+        except (OSError, ValueError):
+            cloud = None
+            sync_state = 'Check host.json'
     settings = Settings(ROOT/'secrets/settings.json', config)
     settings.port = args.port or settings.port
     settings.ready = args.ready
     commands = {}
-    status = dict(usb='Connecting', sync='Waiting' if cloud else 'Disabled',
+    status = dict(usb='Connecting', sync=sync_state,
                   canFlash=(ROOT/'.tools/cli/arduino-cli.exe').exists(),
                   ports=[], connectedPort=None, email='Ready' if settings.enabled else 'Not configured')
     stop = threading.Event()

@@ -52,15 +52,15 @@ class MonitorTest(unittest.TestCase):
 
     def test_delivery_survives_retry(self):
         self.feed([600])
-        def offline(event):
+        def offline(event, claim):
             raise ConnectionError('offline')
         with self.assertRaises(ConnectionError):
             self.app.deliver(offline)
         self.app.close()
         self.start()
         sent = []
-        self.app.deliver(sent.append)
-        self.app.deliver(sent.append)
+        self.app.deliver(lambda event, claim: sent.append(event))
+        self.app.deliver(lambda event, claim: sent.append(event))
         self.assertEqual([e['start'] for e in sent], [1000])
         self.assertEqual(self.app.snapshot()['events'][0]['mail'], 'Accepted')
 
@@ -83,9 +83,34 @@ class MonitorTest(unittest.TestCase):
     def test_lost_confirmation_does_not_retry(self):
         from oxylog import Unconfirmed
         self.feed([501])
-        def lost(event):
+        def lost(event, claim):
+            claim()
             raise Unconfirmed()
         with self.assertRaises(Unconfirmed):
             self.app.deliver(lost)
         self.assertFalse(self.app.deliver(self.fail))
         self.assertEqual(self.app.snapshot()['events'][0]['mail'], 'Unconfirmed')
+
+    def test_settings_save_preserves_baseline(self):
+        self.feed([100]*5)
+        self.app.configure(500, 100)
+        self.feed([250], 5)
+        self.assertEqual(self.app.snapshot()['events'][0]['reason'], 'Spike')
+
+    def test_backward_clock_cannot_skip_unsent_readings(self):
+        self.app.receive('0,700', 1025)
+        self.app.receive('1,100', 1005)
+        batches = []
+        self.app.sync(1028, batches.append)
+        self.app.sync(1035, batches.append)
+        self.assertEqual(sorted(r['value'] for b in batches for r in b['samples']), [100,700])
+
+    def test_crash_before_submission_keeps_pending(self):
+        self.feed([550])
+        def crash(event, claim):
+            raise SystemExit()
+        with self.assertRaises(SystemExit):
+            self.app.deliver(crash)
+        self.app.close()
+        self.start()
+        self.assertTrue(self.app.deliver(lambda event, claim: self.assertTrue(event['delayed'])))

@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 
+from oxylog import validate_rules
 from serial.tools.list_ports import comports
 
 
@@ -55,9 +56,16 @@ class Settings:
         self.mail = defaults.get('mail') or {}
         self.enabled = saved.get('email', bool(self.mail))
         self.cipher = saved.get('cipher', '')
+        self.mail_error = ''
         if self.cipher:
-            self.mail = dict(user=saved['user'],recipient=saved['recipient'],
-                             password=protect(self.cipher, True), server='smtp.gmail.com')
+            try:
+                self.mail = dict(user=saved['user'], recipient=saved['recipient'],
+                                 password=protect(self.cipher, True), server='smtp.gmail.com')
+            except (KeyError, ValueError, OSError):
+                self.enabled = False
+                self.mail_error = 'Re-enter password'
+                self.mail = {}
+                self.cipher = ''
 
     def public(self):
         return dict(port=self.port, user=self.mail.get('user',''),
@@ -71,8 +79,8 @@ class Settings:
         port = body.get('port','auto')
         if port not in ('auto',self.port) and port not in [p.device for p in devices()]:
             raise ValueError('Choose an available USB port.')
-        if any(v is not None and (type(v) is not int or not 1 <= v <= 1023)
-               for v in [limit, jump]) or (ready and not (limit and jump)):
+        validate_rules(limit, jump)
+        if ready and not (limit and jump):
             raise ValueError('Set both rules between 1 and 1023 before arming alerts.')
         enabled = body.get('email') is True
         mail, cipher = self.mail, self.cipher
@@ -99,3 +107,4 @@ class Settings:
         tmp.replace(self.path)
         self.limit, self.jump, self.port, self.ready = limit, jump, port, ready
         self.enabled, self.mail, self.cipher = enabled, mail, cipher
+        self.mail_error = ''

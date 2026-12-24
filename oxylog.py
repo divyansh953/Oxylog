@@ -24,6 +24,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_open ON incidents((1)) WHERE end IS NULL;
 """
 
 
+def validate_rules(limit, jump):
+    if any(v is not None and (type(v) is not int or not 1 <= v <= 1023)
+           for v in (limit, jump)):
+        raise ValueError("Use whole numbers from 1 to 1023 for alert settings.")
+
+
 class Unconfirmed(Exception):
     """The remote host may already have accepted this message."""
 
@@ -33,21 +39,25 @@ class Monitor:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        if 'delayed' not in {r[1] for r in self.db.execute('PRAGMA table_info(incidents)')}:
+            self.db.execute('ALTER TABLE incidents ADD COLUMN delayed INTEGER DEFAULT 0')
         self.lock = RLock()
         self.history = deque(maxlen=5)
-        self.ready = ready
-        self.configure(limit, jump)
+        self.ready = False
+        self.limit = self.jump = None
+        self.configure(limit, jump, ready)
         self.disconnect()
 
     def close(self):
         self.db.close()
 
-    def configure(self, limit, jump):
-        if any(v is not None and (type(v) is not int or not 1 <= v <= 1023)
-               for v in (limit, jump)):
-            raise ValueError("Both alert settings must be whole numbers from 1 to 1023")
+    def configure(self, limit, jump, ready=None):
+        validate_rules(limit, jump)
         with self.lock:
-            self.limit, self.jump = limit, jump
+            ready = self.ready if ready is None else ready
+            if (self.limit, self.jump, self.ready) == (limit, jump, ready):
+                return
+            self.limit, self.jump, self.ready = limit, jump, ready
             self.history.clear()
             self.lows = 0
 
@@ -111,15 +121,23 @@ class Monitor:
             self.db.execute('UPDATE incidents SET mail=?, dirty=1 WHERE id=?', (status, key))
 
     def deliver(self, send):
-        # Claim before leaving SQLite. A process crash during SMTP must not resend blindly.
-        with self.lock:
+        # A failed attempt before DATA is safe to retry, even after a restart.
+        with self.lock, self.db:
             event = self.db.execute(
                 "SELECT * FROM incidents WHERE mail='Pending' ORDER BY id LIMIT 1").fetchone()
             if event is None:
                 return False
-            self._mark(event['id'], 'Unconfirmed')
+            self.db.execute('UPDATE incidents SET delayed=1 WHERE id=?', (event['id'],))
+
+        def claim():
+            with self.lock, self.db:
+                changed = self.db.execute("""UPDATE incidents SET mail='Unconfirmed', dirty=1
+                                           WHERE id=? AND mail='Pending'""", (event['id'],))
+                if not changed.rowcount:
+                    raise Unconfirmed()
+
         try:
-            send(dict(event))
+            send(dict(event), claim)
         except Unconfirmed:
             raise
         except Exception:
@@ -136,12 +154,16 @@ class Monitor:
         # Closed UTC buckets only. Never hold the acquisition lock during network I/O.
         with self.lock:
             device = self.db.execute('SELECT key FROM device').fetchone()[0]
+            # Only advance over a contiguous prefix, even if the PC clock moved backwards.
+            cursor = self.db.execute("SELECT last_id FROM progress WHERE name='sync'").fetchone()[0]
+            cutoff = self.db.execute("SELECT min(id) FROM samples WHERE id>? AND t>=?",
+                                     (cursor, int(now//10)*10)).fetchone()[0]
             rows = self.db.execute("""
                 SELECT max(id) AS last_id, max(t) AS t, min(value) AS low, max(value) AS high,
                        max(gap) AS gap, count(*) AS n, cast(t/10 AS integer) AS bucket
-                FROM samples WHERE id > (SELECT last_id FROM progress WHERE name='sync')
-                      AND t < ? GROUP BY bucket ORDER BY bucket LIMIT 500
-            """, (int(now//10)*10,)).fetchall()
+                FROM samples WHERE id > ? AND id < ?
+                GROUP BY bucket ORDER BY last_id LIMIT 500
+            """, (cursor, cutoff or 9223372036854775807)).fetchall()
             samples = []
             for r in rows:
                 value = self.db.execute("SELECT value FROM samples WHERE id=?", (r['last_id'],)).fetchone()[0]
