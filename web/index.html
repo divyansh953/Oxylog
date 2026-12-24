@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oxylog | MQ-2 monitor</title>
+<meta name="description" content="Track MQ-2 readings, inspect spikes and review alert history.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div class="container bar">
+<div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M4 17h6l4-10 5 18 4-10 2 2h3" stroke="var(--color-paper)" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>Oxylog</div>
+<nav><a href="#monitor" aria-current="page">Monitor</a><a href="#history">Incidents</a></nav>
+<span class="mode" id="mode">Sample data</span>
+<button id="export" disabled><svg width="17" height="17" aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Export CSV</button>
+</div></header>
+<main class="container">
+<noscript>JavaScript is required to display the monitor. Oxylog is a lab prototype. Use certified alarms for safety.</noscript>
+<div id="signin" hidden></div>
+<div id="panel">
+<div class="heading">
+<div><h1 id="heading">Sensor monitor</h1><p id="device">MQ-2 sensor on Arduino Uno R3</p></div>
+<div class="actions"><button id="settings" hidden>Alert settings</button><button class="primary" id="simulate" hidden>Simulate spike</button></div>
+</div>
+<p id="notice" role="status" hidden></p>
+<form id="rules" hidden>
+<label>Upper limit <input type="number" name="limit" min="1" max="1023" required></label>
+<label>Spike increase <input type="number" name="jump" min="1" max="1023" required></label>
+<button class="primary">Apply settings</button>
+<small id="help"></small></form>
+<section id="monitor">
+<div class="layout">
+<section class="trace">
+<div class="row"><h2>Sensor signal</h2><div class="segments" aria-label="Chart interval"><button data-range="60">1 min</button><button data-range="300">5 min</button><button data-range="900">15 min</button></div></div>
+<div class="readout"><strong id="value">&hellip;</strong><span>ADC counts</span><span id="state">Loading</span></div>
+<div id="plot"><svg id="chart" role="img" aria-label="Raw sensor readings against time"></svg><div id="tip" hidden></div><p id="empty">Loading signal…</p></div>
+<div class="row legend"><span><i></i>MQ-2 reading</span><span id="limitKey"></span><time id="updated"></time></div>
+</section>
+<aside><h2>Device status</h2>
+<dl id="status"></dl>
+<h2>Alert rules</h2>
+<dl id="limits"></dl>
+<p id="context"></p></aside>
+</div>
+</section>
+<section class="events">
+<div class="row"><h2 id="eventTitle">Recent incidents</h2><a href="#history" id="seeAll">View history</a>
+<select hidden id="filter" aria-label="Incident filter"><option>All incidents</option><option>Active</option><option>Resolved</option></select></div>
+<table><thead><tr><th>Started</th><th>Trigger</th><th>Peak</th><th>Status</th><th>Email</th></tr></thead><tbody id="entries"></tbody></table>
+<p id="noevents" hidden>No incidents in this view.</p>
+</section>
+</div>
+<footer><span>Lab prototype. Use certified alarms for safety.</span><span id="units">Raw sensor counts only</span></footer>
+</main>
+<script src="view.js"></script><script src="demo.js"></script>
+</body>
+</html>

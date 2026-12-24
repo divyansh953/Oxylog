@@ -1,22 +1,27 @@
 # Oxylog
 
-Oxylog will show MQ-2 sensor readings on a dashboard and send email when a reading triggers an alert.
+[Try the sample dashboard](https://divyansh953.github.io/Oxylog/) · [Report an issue](https://github.com/divyansh953/Oxylog/issues) · [Terms](GLOSSARY.md)
 
-**Status** · Requirements and repository setup. There is no runnable release yet.
+Oxylog records raw MQ-2 readings from one Arduino Uno R3 over USB. The Windows host checks each reading for a spike or an upper limit, queues email and syncs summaries to a private Neon Postgres dashboard. The public demo runs entirely on simulated data.
 
-## Hardware connection
+**For lab use only.** The [MQ-2](https://www.winsen-sensor.com/product/mq-2.html) responds to multiple substances. Raw ADC counts cannot establish a gas concentration or a safe environment. Keep certified alarms in place.
 
-The Arduino sketch will read the MQ-2 analog output on A0 of an [Arduino Uno R3](https://docs.arduino.cc/hardware/uno-rev3/) and send one raw reading per second over USB to the [host computer](GLOSSARY.md).
+## Start on Windows
 
-Live monitoring depends on the host staying awake, connected by USB and running the software that reads the serial port. If the connection stops, Oxylog cannot detect new spikes from this device.
+1. Install Python 3.11 or newer with the `python` command available. Download or clone this repository. Double-click **Start Oxylog.cmd**. On first use it installs pyserial into a local environment. Keep its window open and the computer awake.
+2. With power disconnected, check the pin labels and supply requirements on your module. For a compatible 5 V analog MQ-2 module, connect VCC to 5 V, GND to GND and AO to A0. Check your module's power requirements against the available supply. Connect the [Uno R3](https://docs.arduino.cc/hardware/uno-rev3/) by USB data cable.
+3. Open [the local monitor](http://127.0.0.1:8765/) and choose **Device & alerts**. Automatic selection recognizes a single Uno R3. For a compatible USB adapter, select its COM port and save. Close Arduino Serial Monitor.
+4. If the board already runs the Oxylog sketch, readings start automatically. Otherwise, upload [Oxylog.ino](firmware/Oxylog/Oxylog.ino) once with Arduino IDE using **Arduino Uno** and the correct port. On hosts provisioned with the local Arduino CLI and AVR tools the dashboard can upload directly. This overwrites the board program after confirmation.
+5. Check for a new reading each second. Use **Export CSV** for the full local recording, including the time in UTC and a gap flag. The display uses your browser's local time. Press Ctrl+C in the launcher to stop.
 
-## What the sensor measures
+## Enable alerts
 
-The [MQ-2](https://www.winsen-sensor.com/product/mq-2.html) responds to smoke and several flammable gases. A change in the [sensor reading](GLOSSARY.md) alone cannot identify the gas or establish its concentration. Keep a certified alarm in place for safety. Oxylog is a monitoring prototype.
+- Once the sensor is warmed up and calibrated for your experiment, enter both thresholds in **Device & alerts**. Each is a whole number from 1 to 1023. Choose **Sensor ready** and save. Reconfirm readiness after restarting the host app or uploading a sketch.
+- The upper limit applies immediately. The spike rule compares the current reading to the median of the previous five consecutive samples. Either condition opens one incident. The reference stays fixed during the incident. Five consecutive readings below both applicable rules resolve it. A USB gap resets the consecutive count and leaves an open incident open.
+- To enable email, enter the Gmail sender, its [app password](https://support.google.com/accounts/answer/185833) and recipient locally. Select **Send pending and new alerts** and save. Windows protects the saved password with DPAPI. A saved setting does not confirm delivery. Enabling mail also processes the existing queue.
+- **Pending** means waiting for delivery. **Accepted** means the SMTP server accepted the message. **Unconfirmed** means delivery may have occurred. Check the inbox before taking action. Ambiguous sends are never automatically repeated. Resolved alerts and alerts sent more than 15 seconds after observation are marked delayed.
 
-## Hybrid deployment
-
-The [deployment decision](docs/adr/0001-hybrid-monitoring.md) sets a zero-cost limit on hosting, storage and email. The host computer runs the local dashboard and checks readings for alerts. The online dashboard shows the latest data it has received and when the device recorded it.
+## Operation and deployment
 
 ```mermaid
 flowchart LR
@@ -41,17 +46,23 @@ flowchart LR
 | USB disconnected or host asleep | No new readings. Show loss of connection when the host is running. | Show the last observation time and mark stale data. New spikes cannot be detected. |
 | Free allowance exhausted | Continue monitoring | Pause the affected service and show its status locally. Retry when the allowance resets. |
 
-## Dashboard and alerts
 
-The private dashboard is for the owner and invited team members. It will show the latest reading, a live chart, USB and sync status, alert history and CSV export. The public demo will use sample data only and cannot send email.
+The host stores raw readings and pending work in `monitor.sqlite3`. Keep this file to preserve history and avoid replaying old data under a new identity. Monitor free disk space. Local recording has no automatic expiry. The chart covers up to 15 minutes and history lists the latest 200 incidents.
 
-Either an upper limit or a sudden jump relative to recent readings can start an [alert incident](GLOSSARY.md). Both trigger values must be set for the device before real alerts are enabled. Evaluate each reading on the host before grouping readings for the cloud.
+[Private dashboard setup](cloud/README.md) describes deploying the optional Neon function and provisioning a host. A fresh clone runs locally without credentials. The [deployment decision](docs/adr/0001-hybrid-monitoring.md) explains offline operation. GitHub Actions publishes only the six static sample files from `web/` after checks on main.
 
-Send one email per incident to the configured recipient, even when both conditions trigger together or several readings remain elevated. If offline, keep the notification pending. Mark it as delayed when sent and include the original observation time.
+## Verification
 
-## First milestone
+```powershell
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+npm ci --prefix cloud
+node cloud/check.mjs
+node cloud/build.mjs
+arduino-cli compile --fqbn arduino:avr:uno firmware/Oxylog
+```
 
-Follow one sample reading from the module to the dashboard. Then replay a sequence with a known alert and check the message count, recipient and contents in a test inbox.
+The device credential test uses Windows. For browser checks install Chrome and `python -m pip install playwright`, then run `python tests/browser_smoke.py`. Add `--team` on a provisioned machine to check private sign-in. Add `--public` to check the deployed demo. The smoke test uses a disposable database, simulated input and no real recipient.
 
 ## Working on Oxylog
 

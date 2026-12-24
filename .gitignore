@@ -23,3 +23,14 @@ coverage/
 .vscode/
 .DS_Store
 Thumbs.db
+.venv/
+.tools/
+__pycache__/
+*.pyc
+*.sqlite3-journal
+*.csv
+*.db
+dist/
+.hallmark/
+node_modules/
+local.toml

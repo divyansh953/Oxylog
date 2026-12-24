@@ -1,0 +1,10 @@
+# Copy to local.toml. Set both values from your own device before using --ready.
+# limit = ...
+# jump = ...
+
+# Uncomment the entire section to enable delivery of pending alerts.
+# [mail]
+# server = "smtp.gmail.com"
+# user = "sender@example.com"
+# password = "mail app password"
+# recipient = "recipient@example.com"
